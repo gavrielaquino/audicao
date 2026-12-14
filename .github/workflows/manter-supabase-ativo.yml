@@ -1,13 +1,15 @@
 # Mantém o projeto do Supabase ativo.
-# No plano gratuito, o Supabase pausa o projeto depois de 7 dias sem uso.
-# Esta tarefa faz uma consulta simples ao banco a cada 3 dias para evitar a pausa.
+# No plano gratuito, o Supabase pausa o projeto quando ele tem pouca atividade em 7 dias.
+# A documentação do Supabase fala em "algumas requisições por dia" na última semana,
+# e uma consulta a cada 3 dias não bastou (o projeto foi pausado em 05/12/2026).
+# Por isso esta tarefa consulta o banco duas vezes por dia.
 # A chave abaixo é a chave pública (publishable), a mesma que já está no index.html.
 
 name: Manter Supabase ativo
 
 on:
   schedule:
-    - cron: "0 12 */3 * *"   # a cada 3 dias, às 9h de Brasília
+    - cron: "0 11,23 * * *"   # todo dia, às 8h e às 20h de Brasília
   workflow_dispatch:          # permite rodar manualmente pela aba Actions
 
 permissions:
@@ -19,13 +21,15 @@ jobs:
     steps:
       - name: Consultar o banco
         run: |
-          status=$(curl -sS -o resposta.txt -w "%{http_code}" \
+          # "|| true" deixa o passo chegar à mensagem abaixo mesmo quando o endereço
+          # nem responde (projeto pausado), em vez de parar com um erro do curl.
+          status=$(curl -sS --retry 3 --retry-delay 10 -o resposta.txt -w "%{http_code}" \
             "https://djxilypephoyhmjlrqrn.supabase.co/rest/v1/audicoes?select=id&limit=1" \
-            -H "apikey: sb_publishable_qqZ4m6bOFwvTrtm9aHDRtw_WqwUGDda")
+            -H "apikey: sb_publishable_qqZ4m6bOFwvTrtm9aHDRtw_WqwUGDda" || true)
           echo "Resposta do Supabase: HTTP $status"
           if [ "$status" != "200" ]; then
-            echo "::error::O Supabase não respondeu normalmente (HTTP $status). O projeto pode estar pausado: entre no painel do Supabase e clique em Restore project."
-            cat resposta.txt
+            echo "::error::O Supabase não respondeu normalmente (HTTP $status). O projeto pode estar pausado: entre no painel do Supabase e clique em Resume project (ou Restore project)."
+            cat resposta.txt 2>/dev/null || true
             exit 1
           fi
 
